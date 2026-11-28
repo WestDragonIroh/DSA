@@ -7,8 +7,8 @@ let
     version = "master";
 
     src = pkgs.fetchurl {
-      url = "https://ziglang.org/builds/zig-linux-x86_64-0.15.0-dev.386+2e35fdd03.tar.xz";
-      sha256 = "sha256-vDTsEp8vUDYQdKmtIZwF8GFNKShz5DgTvbQ7FHWKf/Q=";
+      url = "https://ziglang.org/builds/zig-x86_64-linux-0.18.0-dev.1005+75d48dfff.tar.xz";
+      sha256 = "sha256-oH7uG70k2/NOFgndyQS+xhCiFsCw2ZZUtal2pfZQyJU=";
     };
 
 
@@ -27,6 +27,6 @@ in
     ];
 
     shellHook = ''
-    echo "Development environment ready with Zig 0.15.0!"
+    echo "Development environment ready with Zig 0.18.0!"
     '';
   }

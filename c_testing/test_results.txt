@@ -1,0 +1,10 @@
+[build] runtime
+/mnt/data/a_review_tests/test_runtime.c: In function 'cmp_str':
+/mnt/data/a_review_tests/test_runtime.c:7:59: error: implicit declaration of function 'strcmp' [-Wimplicit-function-declaration]
+    7 | static int cmp_str(const char *a, const char *b) { return strcmp(a, b); }
+      |                                                           ^~~~~~
+/mnt/data/a_review_tests/test_runtime.c:5:1: note: include '<string.h>' or provide a declaration of 'strcmp'
+    4 | #include "../generic_dsa.c"
+  +++ |+#include <string.h>
+    5 | 
+RUN_RESULT=FAIL (1)

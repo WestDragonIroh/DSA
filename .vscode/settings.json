@@ -1,0 +1,15 @@
+{
+  "nixEnvSelector.suggestion": true,
+  "files.associations": {
+    "stdio.h": "c",
+    "stdlib.h": "c",
+    "type_traits": "c",
+    "stdio2.h": "c",
+    "stdio2-decl.h": "c",
+    "limits.h": "c"
+  },
+  "workbench.colorTheme": "Sapphire (Dim)",
+  "nixEnvSelector.nixFile": "${workspaceFolder}/shell.nix",
+  "C_Cpp.errorSquiggles": "disabled",
+  "C_Cpp.clang_format_style": "{BasedOnStyle: Google, IndentWidth: 4, TabWidth: 4, UseTab: Never, ColumnLimit: 120, BreakBeforeBraces: Attach, AlwaysBreakAfterReturnType: None, AlignAfterOpenBracket: AlwaysBreak,ContinuationIndentWidth: 4, BinPackParameters: false, BinPackArguments: false, IndentPPDirectives: BeforeHash}"
+}
