@@ -219,21 +219,42 @@ enum Error {
         static inline int NAME##_Vector__nextSize(int len, int size) {                                                \
             double g = (double)(G_FAC);                                                                               \
             if (!(g >= 1.2)) g = (VectorDefaultGrowthFactor);                                                         \
+                                                                                                                      \
             const double occ = (VectorDefaultOccupancy);                                                              \
-            if (size < 8) size = 8;                                                                                   \
-            /* grow until at least one slot is free */                                                                \
-            while (len + occ >= size) {                                                                               \
-                if ((double)size * g >= (double)INT_MAX) {                                                            \
+            const int empty = (VectorDefaultEmpty);                                                                   \
+            const int min_size = 8;                                                                                   \
+            if (size < min_size) size = min_size;                                                                     \
+                                                                                                                      \
+            /* Calculate minimum capacity: ceil(len / occ) + empty. */                                                \
+            double required_d = (double)len / occ;                                                                    \
+            if (required_d > (double)(INT_MAX - empty)) {                                                             \
+                LOG_WARN("%s: required size exceeds INT_MAX (len=%d)", __func__, len);                                \
+                return INT_MAX;                                                                                       \
+            }                                                                                                         \
+                                                                                                                      \
+            int required = (int)required_d;                                                                           \
+            if ((double)required < required_d) {                                                                      \
+                required++;                                                                                           \
+            }                                                                                                         \
+            required += empty;                                                                                        \
+                                                                                                                      \
+            /* Grow until the required capacity is reached. */                                                        \
+            while (size < required) {                                                                                 \
+                double next = (double)size * g;                                                                       \
+                if (next >= (double)INT_MAX) {                                                                        \
                     LOG_WARN("%s: size capped at INT_MAX (len=%d)", __func__, len);                                   \
                     return INT_MAX;                                                                                   \
                 }                                                                                                     \
-                int n = (int)((double)size * g);                                                                      \
+                int n = (int)next;                                                                                    \
                 size = (n > size) ? n : size + 1;                                                                     \
             }                                                                                                         \
-            /* shrink while still <= occ load afterwards, never below 8 or len + VectorDefaultEmpty */                \
-            while (((double)len / occ) * g + (VectorDefaultEmpty) <= (double)size) {                                  \
+                                                                                                                      \
+            /* Shrink while the next capacity still satisfies the requirements. */                                    \
+            while (size > min_size) {                                                                                 \
                 int n = (int)((double)size / g);                                                                      \
-                if (n < 8 || n <= len + (VectorDefaultEmpty) || n >= size) break;                                     \
+                if (n < min_size || n >= size || n < required) {                                                      \
+                    break;                                                                                            \
+                }                                                                                                     \
                 size = n;                                                                                             \
             }                                                                                                         \
             return size;                                                                                              \
@@ -477,8 +498,10 @@ enum Error {
             return ERR_NONE;                                                                                          \
         }                                                                                                             \
                                                                                                                       \
-        /* lst.pop(i) — remove at index, shift left. O(n). */                                                         \
-        /* Pass len-1 for Python's default pop() behaviour. */                                                        \
+        /**                                                                                                           \
+            lst.pop(i) — remove at index, shift left. O(n).                                                         \
+            Pass len-1 for Python's default pop() behaviour.                                                          \
+        */                                                                                                            \
         static inline Error NAME##_Vector_pop(NAME##_Vector* self, int i, TYPE* out) {                                \
             if (self == NULL) {                                                                                       \
                 LOG_ERROR("%s: self is NULL", __func__);                                                              \
@@ -2177,136 +2200,138 @@ enum Error {
     #pragma region QueueArray
 
     /// Queue using array of size N.
-    #define QueueArray(NAME, TYPE, N)                                                                               \
-        _Static_assert((N) > 0, "QueueArray capacity N must be positive");                                          \
-        struct NAME##_QueueArray {                                                                                  \
-            TYPE list[N];                                                                                           \
-            int front;                                                                                              \
-            int len;                                                                                                \
-        } typedef NAME##_QueueArray; /* physical index of logical position `off`, requires 0 <= off < 2N - front */ \
-        static inline int NAME##_QueueArray__at(NAME##_QueueArray* self, int off) {                                 \
-            int i = self->front + off;                                                                              \
-            return i >= (N) ? i - (N) : i;                                                                          \
-        }                                                                                                           \
-                                                                                                                    \
-        static inline Error NAME##_QueueArray_init(NAME##_QueueArray** out_self) {                                  \
-            if (out_self == NULL) {                                                                                 \
-                LOG_ERROR("%s: out_self is NULL", __func__);                                                        \
-                return ERR_INVALID_ARGUMENT;                                                                        \
-            }                                                                                                       \
-            NAME##_QueueArray* self = (NAME##_QueueArray*)malloc(sizeof(NAME##_QueueArray));                        \
-            if (self == NULL) {                                                                                     \
-                LOG_ERROR("%s: allocation failed", __func__);                                                       \
-                return ERR_ALLOC_FAILED;                                                                            \
-            }                                                                                                       \
-            self->front = 0;                                                                                        \
-            self->len = 0;                                                                                          \
-            *out_self = self;                                                                                       \
-            return ERR_NONE;                                                                                        \
-        }                                                                                                           \
-                                                                                                                    \
-        static inline Error NAME##_QueueArray_enqueueFront(NAME##_QueueArray* self, TYPE value) {                   \
-            if (self == NULL) {                                                                                     \
-                LOG_ERROR("%s: self is NULL", __func__);                                                            \
-                return ERR_INVALID_ARGUMENT;                                                                        \
-            }                                                                                                       \
-            if (self->len == (N)) {                                                                                 \
-                LOG_ERROR("%s: overflow, capacity=%d full, value rejected", __func__, (N));                         \
-                return ERR_OVERFLOW;                                                                                \
-            }                                                                                                       \
-            self->front = (self->front == 0) ? (N) - 1 : self->front - 1;                                           \
-            if (self->front == (N) - 1) LOG_DEBUG("%s: front wrapped to %d", __func__, self->front);                \
-            self->list[self->front] = value;                                                                        \
-            self->len += 1;                                                                                         \
-            LOG_TRACE("%s: len=%d/%d", __func__, self->len, (N));                                                   \
-            return ERR_NONE;                                                                                        \
-        }                                                                                                           \
-                                                                                                                    \
-        static inline Error NAME##_QueueArray_enqueueRear(NAME##_QueueArray* self, TYPE value) {                    \
-            if (self == NULL) {                                                                                     \
-                LOG_ERROR("%s: self is NULL", __func__);                                                            \
-                return ERR_INVALID_ARGUMENT;                                                                        \
-            }                                                                                                       \
-            if (self->len == (N)) {                                                                                 \
-                LOG_ERROR("%s: overflow, capacity=%d full, value rejected", __func__, (N));                         \
-                return ERR_OVERFLOW;                                                                                \
-            }                                                                                                       \
-            self->list[NAME##_QueueArray__at(self, self->len)] = value;                                             \
-            self->len += 1;                                                                                         \
-            LOG_TRACE("%s: len=%d/%d", __func__, self->len, (N));                                                   \
-            return ERR_NONE;                                                                                        \
-        }                                                                                                           \
-                                                                                                                    \
-        static inline Error NAME##_QueueArray_enqueue(NAME##_QueueArray* self, TYPE value) {                        \
-            return NAME##_QueueArray_enqueueRear(self, value);                                                      \
-        }                                                                                                           \
-                                                                                                                    \
-        static inline Error NAME##_QueueArray_dequeueFront(NAME##_QueueArray* self, TYPE* out) {                    \
-            if (self == NULL) {                                                                                     \
-                LOG_ERROR("%s: self is NULL", __func__);                                                            \
-                return ERR_INVALID_ARGUMENT;                                                                        \
-            }                                                                                                       \
-            if (self->len == 0) {                                                                                   \
-                LOG_ERROR("%s: underflow, container is empty", __func__);                                           \
-                return ERR_UNDERFLOW;                                                                               \
-            }                                                                                                       \
-            if (out != NULL) *out = self->list[self->front];                                                        \
-            self->front = (self->front + 1 == (N)) ? 0 : self->front + 1;                                           \
-            if (self->front == 0) LOG_DEBUG("%s: front wrapped to 0", __func__);                                    \
-            self->len -= 1;                                                                                         \
-            LOG_TRACE("%s: len=%d/%d", __func__, self->len, (N));                                                   \
-            return ERR_NONE;                                                                                        \
-        }                                                                                                           \
-                                                                                                                    \
-        static inline Error NAME##_QueueArray_dequeueRear(NAME##_QueueArray* self, TYPE* out) {                     \
-            if (self == NULL) {                                                                                     \
-                LOG_ERROR("%s: self is NULL", __func__);                                                            \
-                return ERR_INVALID_ARGUMENT;                                                                        \
-            }                                                                                                       \
-            if (self->len == 0) {                                                                                   \
-                LOG_ERROR("%s: underflow, container is empty", __func__);                                           \
-                return ERR_UNDERFLOW;                                                                               \
-            }                                                                                                       \
-            if (out != NULL) *out = self->list[NAME##_QueueArray__at(self, self->len - 1)];                         \
-            self->len -= 1;                                                                                         \
-            LOG_TRACE("%s: len=%d/%d", __func__, self->len, (N));                                                   \
-            return ERR_NONE;                                                                                        \
-        }                                                                                                           \
-                                                                                                                    \
-        static inline Error NAME##_QueueArray_dequeue(NAME##_QueueArray* self, TYPE* out) {                         \
-            return NAME##_QueueArray_dequeueFront(self, out);                                                       \
-        }                                                                                                           \
-                                                                                                                    \
-        static inline Error NAME##_QueueArray_peekFront(NAME##_QueueArray* self, TYPE* out) {                       \
-            if (self == NULL) {                                                                                     \
-                LOG_ERROR("%s: self is NULL", __func__);                                                            \
-                return ERR_INVALID_ARGUMENT;                                                                        \
-            }                                                                                                       \
-            if (self->len == 0) {                                                                                   \
-                LOG_ERROR("%s: empty, nothing to peek", __func__);                                                  \
-                return ERR_EMPTY;                                                                                   \
-            }                                                                                                       \
-            if (out != NULL) *out = self->list[self->front];                                                        \
-            return ERR_NONE;                                                                                        \
-        }                                                                                                           \
-                                                                                                                    \
-        static inline Error NAME##_QueueArray_peekRear(NAME##_QueueArray* self, TYPE* out) {                        \
-            if (self == NULL) {                                                                                     \
-                LOG_ERROR("%s: self is NULL", __func__);                                                            \
-                return ERR_INVALID_ARGUMENT;                                                                        \
-            }                                                                                                       \
-            if (self->len == 0) {                                                                                   \
-                LOG_ERROR("%s: empty, nothing to peek", __func__);                                                  \
-                return ERR_EMPTY;                                                                                   \
-            }                                                                                                       \
-            if (out != NULL) *out = self->list[NAME##_QueueArray__at(self, self->len - 1)];                         \
-            return ERR_NONE;                                                                                        \
-        }                                                                                                           \
-                                                                                                                    \
-        static inline Error NAME##_QueueArray_peek(NAME##_QueueArray* self, TYPE* out) {                            \
-            return NAME##_QueueArray_peekFront(self, out);                                                          \
-        }                                                                                                           \
-                                                                                                                    \
+    #define QueueArray(NAME, TYPE, N)                                                                \
+        _Static_assert((N) > 0, "QueueArray capacity N must be positive");                           \
+        struct NAME##_QueueArray {                                                                   \
+            TYPE list[N];                                                                            \
+            int front;                                                                               \
+            int len;                                                                                 \
+        } typedef NAME##_QueueArray;                                                                 \
+                                                                                                     \
+        /* physical index of logical position `off`, requires 0 <= off < 2N - front */               \
+        static inline int NAME##_QueueArray__at(NAME##_QueueArray* self, int off) {                  \
+            int i = self->front + off;                                                               \
+            return i >= (N) ? i - (N) : i;                                                           \
+        }                                                                                            \
+                                                                                                     \
+        static inline Error NAME##_QueueArray_init(NAME##_QueueArray** out_self) {                   \
+            if (out_self == NULL) {                                                                  \
+                LOG_ERROR("%s: out_self is NULL", __func__);                                         \
+                return ERR_INVALID_ARGUMENT;                                                         \
+            }                                                                                        \
+            NAME##_QueueArray* self = (NAME##_QueueArray*)malloc(sizeof(NAME##_QueueArray));         \
+            if (self == NULL) {                                                                      \
+                LOG_ERROR("%s: allocation failed", __func__);                                        \
+                return ERR_ALLOC_FAILED;                                                             \
+            }                                                                                        \
+            self->front = 0;                                                                         \
+            self->len = 0;                                                                           \
+            *out_self = self;                                                                        \
+            return ERR_NONE;                                                                         \
+        }                                                                                            \
+                                                                                                     \
+        static inline Error NAME##_QueueArray_enqueueFront(NAME##_QueueArray* self, TYPE value) {    \
+            if (self == NULL) {                                                                      \
+                LOG_ERROR("%s: self is NULL", __func__);                                             \
+                return ERR_INVALID_ARGUMENT;                                                         \
+            }                                                                                        \
+            if (self->len == (N)) {                                                                  \
+                LOG_ERROR("%s: overflow, capacity=%d full, value rejected", __func__, (N));          \
+                return ERR_OVERFLOW;                                                                 \
+            }                                                                                        \
+            self->front = (self->front == 0) ? (N) - 1 : self->front - 1;                            \
+            if (self->front == (N) - 1) LOG_DEBUG("%s: front wrapped to %d", __func__, self->front); \
+            self->list[self->front] = value;                                                         \
+            self->len += 1;                                                                          \
+            LOG_TRACE("%s: len=%d/%d", __func__, self->len, (N));                                    \
+            return ERR_NONE;                                                                         \
+        }                                                                                            \
+                                                                                                     \
+        static inline Error NAME##_QueueArray_enqueueRear(NAME##_QueueArray* self, TYPE value) {     \
+            if (self == NULL) {                                                                      \
+                LOG_ERROR("%s: self is NULL", __func__);                                             \
+                return ERR_INVALID_ARGUMENT;                                                         \
+            }                                                                                        \
+            if (self->len == (N)) {                                                                  \
+                LOG_ERROR("%s: overflow, capacity=%d full, value rejected", __func__, (N));          \
+                return ERR_OVERFLOW;                                                                 \
+            }                                                                                        \
+            self->list[NAME##_QueueArray__at(self, self->len)] = value;                              \
+            self->len += 1;                                                                          \
+            LOG_TRACE("%s: len=%d/%d", __func__, self->len, (N));                                    \
+            return ERR_NONE;                                                                         \
+        }                                                                                            \
+                                                                                                     \
+        static inline Error NAME##_QueueArray_enqueue(NAME##_QueueArray* self, TYPE value) {         \
+            return NAME##_QueueArray_enqueueRear(self, value);                                       \
+        }                                                                                            \
+                                                                                                     \
+        static inline Error NAME##_QueueArray_dequeueFront(NAME##_QueueArray* self, TYPE* out) {     \
+            if (self == NULL) {                                                                      \
+                LOG_ERROR("%s: self is NULL", __func__);                                             \
+                return ERR_INVALID_ARGUMENT;                                                         \
+            }                                                                                        \
+            if (self->len == 0) {                                                                    \
+                LOG_ERROR("%s: underflow, container is empty", __func__);                            \
+                return ERR_UNDERFLOW;                                                                \
+            }                                                                                        \
+            if (out != NULL) *out = self->list[self->front];                                         \
+            self->front = (self->front + 1 == (N)) ? 0 : self->front + 1;                            \
+            if (self->front == 0) LOG_DEBUG("%s: front wrapped to 0", __func__);                     \
+            self->len -= 1;                                                                          \
+            LOG_TRACE("%s: len=%d/%d", __func__, self->len, (N));                                    \
+            return ERR_NONE;                                                                         \
+        }                                                                                            \
+                                                                                                     \
+        static inline Error NAME##_QueueArray_dequeueRear(NAME##_QueueArray* self, TYPE* out) {      \
+            if (self == NULL) {                                                                      \
+                LOG_ERROR("%s: self is NULL", __func__);                                             \
+                return ERR_INVALID_ARGUMENT;                                                         \
+            }                                                                                        \
+            if (self->len == 0) {                                                                    \
+                LOG_ERROR("%s: underflow, container is empty", __func__);                            \
+                return ERR_UNDERFLOW;                                                                \
+            }                                                                                        \
+            if (out != NULL) *out = self->list[NAME##_QueueArray__at(self, self->len - 1)];          \
+            self->len -= 1;                                                                          \
+            LOG_TRACE("%s: len=%d/%d", __func__, self->len, (N));                                    \
+            return ERR_NONE;                                                                         \
+        }                                                                                            \
+                                                                                                     \
+        static inline Error NAME##_QueueArray_dequeue(NAME##_QueueArray* self, TYPE* out) {          \
+            return NAME##_QueueArray_dequeueFront(self, out);                                        \
+        }                                                                                            \
+                                                                                                     \
+        static inline Error NAME##_QueueArray_peekFront(NAME##_QueueArray* self, TYPE* out) {        \
+            if (self == NULL) {                                                                      \
+                LOG_ERROR("%s: self is NULL", __func__);                                             \
+                return ERR_INVALID_ARGUMENT;                                                         \
+            }                                                                                        \
+            if (self->len == 0) {                                                                    \
+                LOG_ERROR("%s: empty, nothing to peek", __func__);                                   \
+                return ERR_EMPTY;                                                                    \
+            }                                                                                        \
+            if (out != NULL) *out = self->list[self->front];                                         \
+            return ERR_NONE;                                                                         \
+        }                                                                                            \
+                                                                                                     \
+        static inline Error NAME##_QueueArray_peekRear(NAME##_QueueArray* self, TYPE* out) {         \
+            if (self == NULL) {                                                                      \
+                LOG_ERROR("%s: self is NULL", __func__);                                             \
+                return ERR_INVALID_ARGUMENT;                                                         \
+            }                                                                                        \
+            if (self->len == 0) {                                                                    \
+                LOG_ERROR("%s: empty, nothing to peek", __func__);                                   \
+                return ERR_EMPTY;                                                                    \
+            }                                                                                        \
+            if (out != NULL) *out = self->list[NAME##_QueueArray__at(self, self->len - 1)];          \
+            return ERR_NONE;                                                                         \
+        }                                                                                            \
+                                                                                                     \
+        static inline Error NAME##_QueueArray_peek(NAME##_QueueArray* self, TYPE* out) {             \
+            return NAME##_QueueArray_peekFront(self, out);                                           \
+        }                                                                                            \
+                                                                                                     \
         static inline void NAME##_QueueArray_free(NAME##_QueueArray* self) { free(self); }
 
     #pragma endregion

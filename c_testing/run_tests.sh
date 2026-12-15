@@ -4,7 +4,7 @@ set -eu
 ZIG=${ZIG:-zig}
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 TESTDIR="$ROOT/c_testing"
-BUILD_DIR=$(mktemp -d)
+BUILD_DIR=$(mktemp -d /tmp/c-generic-tests.XXXXXX)
 trap 'rm -rf "$BUILD_DIR"' EXIT INT TERM
 CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wstrict-prototypes -Werror -Wno-unused-function -fsanitize=address,undefined -g"
 

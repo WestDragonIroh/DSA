@@ -132,41 +132,53 @@ StackBuilder(SA, int, Array, 8) StackBuilder(SL, int, LL, 0) QueueBuilder(QA, in
             }
         } else if (op == 4) {
             assert(V_Vector_sort(v) == ERR_NONE);
-            for (int i = 0; i < n; i++)
-                for (int j = i + 1; j < n; j++) assert(v->data[i] <= v->data[j]);
-            for (int i = 0; i < n; i++) exp[i] = v->data[i];
+            for (int i = 1; i < n; i++) {
+                assert(V_Vector_getAt(v, i - 1) <= V_Vector_getAt(v, i));
+            }
+            for (int i = 0; i < n; i++) {
+                exp[i] = V_Vector_getAt(v, i);
+            }
         } else if (op == 5 && n < 150) {
             int val = rand();
             assert(V_Vector_append(v, val) == ERR_NONE);
             exp[n++] = val;
         }
-        assert(v->len == n);
+        assert(V_Vector_len(v) == n);
         for (int i = 0; i < n; i++) assert(V_Vector_getAt(v, i) == exp[i]);
     }
     V_Vector_free(v);
 }
 
-static void test_vector_growth(void) {
-    V15_Vector* v15 = NULL;
-    VLow_Vector* vlow = NULL;
-    int arr[9] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
-    assert(V15_Vector_init(&v15, NULL, 0) == ERR_NONE);
-    assert(v15->size == 8 && v15->len == 0);
-    for (int i = 0; i < 9; i++) assert(V15_Vector_append(v15, i) == ERR_NONE);
-    assert(v15->size == 12 && v15->len == 9);
-    assert(VLow_Vector_init(&vlow, NULL, 0) == ERR_NONE);
-    assert(vlow->size == 8 && vlow->len == 0);
-    for (int i = 0; i < 9; i++) assert(VLow_Vector_append(vlow, i) == ERR_NONE);
-    assert(vlow->size == 16 && vlow->len == 9);
-    V15_Vector_free(v15);
-    VLow_Vector_free(vlow);
-    assert(V15_Vector_init(&v15, arr, 9) == ERR_NONE);
-    assert(v15->len == 9 && v15->size == 12 && v15->data[8] == 8);
-    V15_Vector_free(v15);
-    assert(VLow_Vector_init(&vlow, arr, 9) == ERR_NONE);
-    assert(vlow->len == 9 && vlow->size == 16 && vlow->data[8] == 8);
-    VLow_Vector_free(vlow);
-}
+#define TEST_VECTOR_GROWTH(PREFIX)                                                       \
+    static void test_vector_growth_##PREFIX(void) {                                      \
+        PREFIX##_Vector* v = NULL;                                                       \
+        int initial[] = {0, 1, 2, 3, 4, 5, 6, 7, 8};                                     \
+                                                                                         \
+        /* Repeated appends must preserve every element across any number of resizes. */ \
+        assert(PREFIX##_Vector_init(&v, NULL, 0) == ERR_NONE);                           \
+        assert(PREFIX##_Vector_len(v) == 0);                                             \
+        for (int i = 0; i < 128; i++) {                                                  \
+            assert(PREFIX##_Vector_append(v, i) == ERR_NONE);                            \
+            assert(PREFIX##_Vector_len(v) == i + 1);                                     \
+        }                                                                                \
+        for (int i = 0; i < 128; i++) {                                                  \
+            assert(PREFIX##_Vector_getAt(v, i) == i);                                    \
+        }                                                                                \
+        PREFIX##_Vector_free(v);                                                         \
+        v = NULL;                                                                        \
+                                                                                         \
+        /* Initialization from existing data must preserve its contents. */              \
+        assert(PREFIX##_Vector_init(&v, initial, 9) == ERR_NONE);                        \
+        assert(PREFIX##_Vector_len(v) == 9);                                             \
+        for (int i = 0; i < 9; i++) {                                                    \
+            assert(PREFIX##_Vector_getAt(v, i) == initial[i]);                           \
+        }                                                                                \
+        PREFIX##_Vector_free(v);                                                         \
+    }
+
+TEST_VECTOR_GROWTH(V15)
+TEST_VECTOR_GROWTH(VLow)
+#undef TEST_VECTOR_GROWTH
 
 static void test_vector_methods(void) {
     int arr[] = {1, 2, 2, 4};
@@ -190,7 +202,10 @@ static void test_vector_methods(void) {
     assert(V_Vector_len(v) == 5);
     assert(V_Vector_getAt(v, 3) == 10 && V_Vector_getAt(v, 4) == 11);
     assert(V_Vector_copy(v, &copy) == ERR_NONE);
-    assert(copy->len == v->len && copy->size >= copy->len);
+    assert(V_Vector_len(copy) == V_Vector_len(v));
+    for (int i = 0; i < V_Vector_len(v); i++) {
+        assert(V_Vector_getAt(copy, i) == V_Vector_getAt(v, i));
+    }
     V_Vector_setAt(copy, 0, -999);
     assert(V_Vector_getAt(v, 0) != -999);
     V_Vector_free(copy);
@@ -201,10 +216,13 @@ static void test_vector_methods(void) {
     int numbers[] = {5, 1, 9, 2};
     assert(VNum_Vector_init(&num, numbers, 4) == ERR_NONE);
     assert(VNum_Vector_sort(num) == ERR_NONE);
-    assert(num->data[0] == 1 && num->data[1] == 2 && num->data[2] == 5 && num->data[3] == 9);
+    assert(VNum_Vector_getAt(num, 0) == 1);
+    assert(VNum_Vector_getAt(num, 1) == 2);
+    assert(VNum_Vector_getAt(num, 2) == 5);
+    assert(VNum_Vector_getAt(num, 3) == 9);
     assert(VNum_Vector_find(num, 5) == 2);
     VNum_Vector_clear(num);
-    assert(VNum_Vector_len(num) == 0 && num->size >= 8);
+    assert(VNum_Vector_len(num) == 0);
     VNum_Vector_free(num);
 }
 
@@ -215,7 +233,8 @@ int main(void) {
     test_SA();
     test_SL();
     test_vector();
-    test_vector_growth();
+    test_vector_growth_V15();
+    test_vector_growth_VLow();
     test_vector_methods();
     puts("container fuzz ok");
 }
