@@ -8,8 +8,12 @@
     "stdio2-decl.h": "c",
     "limits.h": "c"
   },
-  "workbench.colorTheme": "Sapphire (Dim)",
   "nixEnvSelector.nixFile": "${workspaceFolder}/shell.nix",
   "C_Cpp.errorSquiggles": "disabled",
-  "C_Cpp.clang_format_style": "{BasedOnStyle: Google, IndentWidth: 4, TabWidth: 4, UseTab: Never, ColumnLimit: 120, BreakBeforeBraces: Attach, AlwaysBreakAfterReturnType: None, AlignAfterOpenBracket: AlwaysBreak,ContinuationIndentWidth: 4, BinPackParameters: false, BinPackArguments: false, IndentPPDirectives: BeforeHash}"
+  "C_Cpp.clang_format_style": "{BasedOnStyle: Google, IndentWidth: 4, TabWidth: 4, UseTab: Never, ColumnLimit: 120, BreakBeforeBraces: Attach, AlwaysBreakAfterReturnType: None, AlignAfterOpenBracket: AlwaysBreak,ContinuationIndentWidth: 4, BinPackParameters: false, BinPackArguments: false, IndentPPDirectives: BeforeHash}",
+  "workbench.colorTheme": "Sapphire (Dim)",
+  "workbench.localHistory.enabled": true,
+  "workbench.localHistory.maxFileSize": 51200,
+  "workbench.localHistory.maxFileEntries": 500,
+  "workbench.localHistory.mergeWindow": 10
 }
